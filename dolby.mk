@@ -132,3 +132,8 @@ PRODUCT_PACKAGES += \
     vendor.dolby.hardware.dms@2.0-service \
     vendor.dolby.media.c2@1.0-service
 
+PRODUCT_PACKAGES += \
+    libcodec2_aidl-dolby \
+    libcodec2_hal_common-aidl \
+    libcodec2_hidl_plugin-dolby \
+    libcodec2_vndk-aidl
