@@ -12,7 +12,7 @@
         <version>1.0</version>
         <interface>
             <name>IComponentStore</name>
-            <instance>default1</instance>
+            <instance>dolby_c2</instance>
         </interface>
     </hal>
 </compatibility-matrix>
