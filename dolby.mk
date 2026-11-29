@@ -113,6 +113,7 @@ PRODUCT_PACKAGES += \
     libdapparamstorage-dolby \
     libdapparamstorage \
     libdlbpreg \
+    libstagefright_foundation-atmos \
     libstagefright_foundation-dolby \
     libdlbvol \
     libswdap \
