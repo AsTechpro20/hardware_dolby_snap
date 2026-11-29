@@ -29,9 +29,19 @@ class DolbyEffectService : Service() {
     private val isDeviceStateMemoryEnabled: Boolean
         get() = dolbyPrefs.getBoolean(DolbyConstants.PREF_DEVICE_STATE_MEMORY, false)
     private val handler = Handler()
-    private lateinit var repository: DolbyRepository
+    private var repository: DolbyRepository? = null
     private lateinit var deviceStateManager: DeviceStateManager
     private var previousActiveDevice: AudioDeviceInfo? = null
+
+    private fun ensureRepository(): DolbyRepository? {
+        repository?.let { return it }
+        return try {
+            DolbyRepository(this).also { repository = it }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize DolbyRepository", e)
+            null
+        }
+    }
 
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) {
@@ -41,11 +51,12 @@ class DolbyEffectService : Service() {
 
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
             Log.d(TAG, "Devices removed: ${removedDevices.map { it.productName }}")
-            if (isDeviceStateMemoryEnabled) {
+            val repo = ensureRepository()
+            if (isDeviceStateMemoryEnabled && repo != null) {
                 removedDevices.forEach { device ->
                     val key = deviceStateManager.deviceKey(device)
                     Log.d(TAG, "Snapshotting state for removed device: $key")
-                    deviceStateManager.saveSnapshot(key, repository)
+                    deviceStateManager.saveSnapshot(key, repo)
                 }
             }
             handleDeviceChange()
@@ -56,27 +67,29 @@ class DolbyEffectService : Service() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
             val isActive = configs?.any { it.isActive } == true
             if (isActive) {
-                repository.applySavedState()
+                ensureRepository()?.applySavedState()
             }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
-        repository = DolbyRepository(this)
         deviceStateManager = DeviceStateManager(this)
+        val repo = ensureRepository()
         val currentDevice = getCurrentOutputDevice()
         if (currentDevice != null) {
             previousActiveDevice = currentDevice
-            if (isDeviceStateMemoryEnabled) {
-                val key = deviceStateManager.deviceKey(currentDevice)
-                val restored = deviceStateManager.restoreSnapshot(key, repository)
-                if (!restored) repository.applySavedState()
-            } else {
-                repository.applySavedState()
+            if (repo != null) {
+                if (isDeviceStateMemoryEnabled) {
+                    val key = deviceStateManager.deviceKey(currentDevice)
+                    val restored = deviceStateManager.restoreSnapshot(key, repo)
+                    if (!restored) repo.applySavedState()
+                } else {
+                    repo.applySavedState()
+                }
             }
         } else {
-            repository.applySavedState()
+            repo?.applySavedState()
         }
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, handler)
@@ -85,6 +98,7 @@ class DolbyEffectService : Service() {
     }
 
     private fun handleDeviceChange() {
+        val repo = ensureRepository() ?: return
         val newDevice = getCurrentOutputDevice()
         val oldDevice = previousActiveDevice
 
@@ -92,7 +106,7 @@ class DolbyEffectService : Service() {
             if (isDeviceStateMemoryEnabled) {
                 val oldKey = deviceStateManager.deviceKey(oldDevice)
                 Log.d(TAG, "Saving snapshot for previous device: $oldKey")
-                deviceStateManager.saveSnapshot(oldKey, repository)
+                deviceStateManager.saveSnapshot(oldKey, repo)
             }
         }
 
@@ -100,19 +114,19 @@ class DolbyEffectService : Service() {
             val newKey = deviceStateManager.deviceKey(newDevice)
             if (isDeviceStateMemoryEnabled) {
                 Log.d(TAG, "Restoring snapshot for new device: $newKey")
-                val restored = deviceStateManager.restoreSnapshot(newKey, repository)
+                val restored = deviceStateManager.restoreSnapshot(newKey, repo)
                 if (!restored) {
                     Log.d(TAG, "First time device, applying saved state as base")
-                    repository.applySavedState()
+                    repo.applySavedState()
                 }
             } else {
                 Log.d(TAG, "Device state memory disabled, applying saved state")
-                repository.applySavedState()
+                repo.applySavedState()
             }
             previousActiveDevice = newDevice
         } else {
-            repository.updateSpeakerState()
-            repository.applySavedState()
+            repo.updateSpeakerState()
+            repo.applySavedState()
             previousActiveDevice = null
         }
     }

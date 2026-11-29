@@ -10,7 +10,9 @@ allow hal_dms_default mediacodec:binder call;
 allow hal_dms_default property_socket:sock_file write;
 unix_socket_connect(hal_dms_default, property, init)
 
+binder_call(hal_dms_default, audioserver)
 binder_call(hal_dms_default, hal_audio_default)
 binder_call(hal_dms_default, platform_app)
+binder_call(hal_dms_default, system_server)
 
 get_prop(hal_dms_default, vendor_audio_prop);
